@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
     <!-- 캐시 방지: 배포 후에도 브라우저가 구버전 CSS/JS를 들고 있는 경우가 많아 버전 쿼리를 붙입니다 -->
-    <link rel="stylesheet" href="styles.css?v=20261205-1">
+    <link rel="stylesheet" href="styles.css?v=20261205-2">
 </head>
 <body class="app-body">
     <!-- 상단 브랜드 헤더 -->
@@ -71,12 +71,12 @@
             </div>
         </div>
 
-        <!-- 학년군 시정표 범례 (고정) -->
-        <aside id="gradeLegend" class="grade-legend panel mb-4" aria-label="학년군별 시정표">
+        <!-- 학년군 시정표 범례 (기본 접힘 — 익숙한 사용자는 펼치지 않아도 됨) -->
+        <aside id="gradeLegend" class="grade-legend panel mb-4 is-collapsed" aria-label="학년군별 시정표">
             <div class="grade-legend-head">
                 <div class="grade-legend-head-row">
                     <h2 class="grade-legend-title">학년군별 시정표</h2>
-                    <button type="button" id="toggleGradeLegendBtn" class="btn-ghost btn-sm" aria-expanded="true">접기</button>
+                    <button type="button" id="toggleGradeLegendBtn" class="btn-ghost btn-sm" aria-expanded="false">펼치기</button>
                 </div>
                 <p class="grade-legend-sub">급식·5교시 시각이 학년군마다 다릅니다. 아래 색으로 시간표를 구분합니다.</p>
             </div>
@@ -337,9 +337,9 @@
         window.APP_LOCK_SERVER_URL = true;
     </script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="js/utils.js?v=20261205-1"></script>
-    <script src="js/storage.js?v=20261205-1"></script>
-    <script src="js/supabaseSync.js?v=20261205-1"></script>
-    <script src="js/app.js?v=20261205-1"></script>
+    <script src="js/utils.js?v=20261205-2"></script>
+    <script src="js/storage.js?v=20261205-2"></script>
+    <script src="js/supabaseSync.js?v=20261205-2"></script>
+    <script src="js/app.js?v=20261205-2"></script>
 </body>
 </html>

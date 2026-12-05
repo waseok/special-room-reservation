@@ -286,11 +286,18 @@
     gap: 0.75rem;
 }
 
-.grade-legend.is-collapsed #gradeLegendBody {
-    display: none;
+.grade-legend.is-collapsed {
+    padding-top: 0.65rem;
+    padding-bottom: 0.65rem;
 }
 
-.grade-legend.is-collapsed .grade-legend-sub {
+.grade-legend.is-collapsed .grade-legend-head {
+    margin-bottom: 0;
+}
+
+.grade-legend.is-collapsed #gradeLegendBody,
+.grade-legend.is-collapsed .grade-legend-sub,
+.grade-legend.is-collapsed .grade-swatches {
     display: none;
 }
 

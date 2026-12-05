@@ -810,16 +810,53 @@ function setupEventListeners() {
         });
     }
 
-    // 학년군 시정표 접기/펼치기 (색 스와치는 항상 보이도록 유지)
+    // 학년군 시정표 접기/펼치기 (기본 접힘, 선택은 localStorage에 기억)
+    setupGradeLegendToggle_();
+}
+
+const GRADE_LEGEND_COLLAPSED_KEY = 'gradeLegendCollapsed';
+
+/**
+ * 시정표 범례 접힘 상태를 버튼·ARIA·저장소에 맞춥니다.
+ * @param {HTMLElement} legend
+ * @param {HTMLButtonElement} toggleBtn
+ * @param {boolean} collapsed
+ */
+function applyGradeLegendCollapsed_(legend, toggleBtn, collapsed) {
+    legend.classList.toggle('is-collapsed', collapsed);
+    toggleBtn.textContent = collapsed ? '펼치기' : '접기';
+    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    try {
+        localStorage.setItem(GRADE_LEGEND_COLLAPSED_KEY, collapsed ? '1' : '0');
+    } catch (_) {
+        // ignore
+    }
+}
+
+/**
+ * 시정표 범례 토글 초기화.
+ * - 저장된 값이 없으면 기본 접힘(익숙한 사용자 화면 정리)
+ * - 예약/배정 데이터와 무관
+ */
+function setupGradeLegendToggle_() {
     const legend = document.getElementById('gradeLegend');
     const legendToggle = document.getElementById('toggleGradeLegendBtn');
-    if (legend && legendToggle) {
-        legendToggle.addEventListener('click', () => {
-            const collapsed = legend.classList.toggle('is-collapsed');
-            legendToggle.textContent = collapsed ? '펼치기' : '접기';
-            legendToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-        });
+    if (!legend || !legendToggle) return;
+
+    let collapsed = true;
+    try {
+        const saved = localStorage.getItem(GRADE_LEGEND_COLLAPSED_KEY);
+        if (saved === '0') collapsed = false;
+        else if (saved === '1') collapsed = true;
+        // saved 없음 → 기본 접힘
+    } catch (_) {
+        collapsed = true;
     }
+    applyGradeLegendCollapsed_(legend, legendToggle, collapsed);
+
+    legendToggle.addEventListener('click', () => {
+        applyGradeLegendCollapsed_(legend, legendToggle, !legend.classList.contains('is-collapsed'));
+    });
 }
 
 
