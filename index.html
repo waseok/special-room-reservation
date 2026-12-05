@@ -3,94 +3,182 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>특별실 예약 관리</title>
+    <title>와석초등학교의 특별실 예약관리 플랫폼</title>
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 브랜드 타이포: 본문 Pretendard, 제목 Gowun Batang -->
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap" rel="stylesheet">
     <!-- 캐시 방지: 배포 후에도 브라우저가 구버전 CSS/JS를 들고 있는 경우가 많아 버전 쿼리를 붙입니다 -->
-    <link rel="stylesheet" href="styles.css?v=20261029-1">
+    <link rel="stylesheet" href="styles.css?v=20261205-1">
 </head>
-<body class="bg-gray-50">
-    <div class="container mx-auto px-4 py-6">
+<body class="app-body">
+    <!-- 상단 브랜드 헤더 -->
+    <header class="site-header" role="banner">
+        <div class="site-header-inner">
+            <img
+                class="site-logo"
+                src="assets/waseok-logo.png"
+                width="72"
+                height="72"
+                alt="와석초등학교 교표"
+            >
+            <div class="site-header-text">
+                <p class="site-brand-kicker">와석초등학교</p>
+                <h1 class="site-title">와석초등학교의 특별실 예약관리 플랫폼</h1>
+            </div>
+        </div>
+    </header>
+
+    <div class="app-shell container mx-auto px-4 py-5">
         <!-- 상단 컨트롤 바 -->
-        <div class="bg-white rounded-lg shadow-md p-4 mb-4">
-            <div class="flex items-center justify-between flex-wrap gap-4">
-                <!-- 날짜 네비게이션 -->
-                <div class="flex items-center gap-2">
-                    <button id="prevWeek" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded text-xl font-extrabold leading-none">
-                        ←
-                    </button>
-                    <select id="weekSelector" class="px-3 py-1 border rounded">
+        <div class="panel control-panel mb-4">
+            <div class="flex items-center justify-between flex-wrap gap-3">
+                <!-- 보기 모드 + 날짜 네비게이션 -->
+                <div class="flex items-center gap-2 flex-wrap">
+                    <div class="view-toggle" role="group" aria-label="주/월 보기">
+                        <button type="button" id="viewWeekBtn" class="view-toggle-btn active" data-view="week">주</button>
+                        <button type="button" id="viewMonthBtn" class="view-toggle-btn" data-view="month">월</button>
+                    </div>
+                    <button id="prevWeek" class="nav-arrow-btn" aria-label="이전">←</button>
+                    <select id="weekSelector" class="week-select">
                         <!-- 동적으로 생성 -->
                     </select>
-                    <button id="nextWeek" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded text-xl font-extrabold leading-none">
-                        →
-                    </button>
-                    <button id="goToday" class="px-3 py-2 bg-gray-900 text-white rounded hover:bg-gray-800 text-sm font-semibold">
-                        오늘로
-                    </button>
+                    <button id="nextWeek" class="nav-arrow-btn" aria-label="다음">→</button>
+                    <button id="goToday" class="btn-today">오늘로</button>
                 </div>
 
-
                 <!-- 기능 버튼 -->
-                <div class="flex items-center gap-2">
-                    <button id="viewMyReservations" class="px-3 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 text-sm font-medium">
+                <div class="flex items-center gap-2 flex-wrap action-btns">
+                    <button id="bulkBaseHintBtn" class="btn-accent" type="button">
+                        기본 배정 일괄입력
+                    </button>
+                    <button id="viewMyReservations" class="btn-secondary" type="button">
                         내예약보기
                     </button>
-                    <!-- 서버 연동 관련 버튼 3개는 같은 계열(인디고) 색으로 묶어서 "한 그룹"임을 보여줍니다 -->
-                    <button id="serverConfigBtn" class="px-3 py-1 bg-indigo-400 text-white rounded hover:bg-indigo-500 text-sm font-medium">
+                    <button id="serverConfigBtn" class="btn-server" type="button">
                         서버 설정
                     </button>
-                    <button id="syncToSheetsBtn" class="px-3 py-1 bg-indigo-600 text-white rounded hover:bg-indigo-700 text-sm font-medium">
+                    <button id="syncToSheetsBtn" class="btn-server-strong" type="button">
                         서버로 저장
                     </button>
-                    <button id="syncFromSheetsBtn" class="px-3 py-1 bg-indigo-500 text-white rounded hover:bg-indigo-600 text-sm font-medium">
+                    <button id="syncFromSheetsBtn" class="btn-server-mid" type="button">
                         서버에서 불러오기
                     </button>
                 </div>
             </div>
         </div>
 
+        <!-- 학년군 시정표 범례 (고정) -->
+        <aside id="gradeLegend" class="grade-legend panel mb-4" aria-label="학년군별 시정표">
+            <div class="grade-legend-head">
+                <div class="grade-legend-head-row">
+                    <h2 class="grade-legend-title">학년군별 시정표</h2>
+                    <button type="button" id="toggleGradeLegendBtn" class="btn-ghost btn-sm" aria-expanded="true">접기</button>
+                </div>
+                <p class="grade-legend-sub">급식·5교시 시각이 학년군마다 다릅니다. 아래 색으로 시간표를 구분합니다.</p>
+            </div>
+            <div id="gradeLegendBody" class="grade-legend-grid">
+                <div class="grade-card grade-g12">
+                    <h3>1–2학년군</h3>
+                    <ul>
+                        <li>1교시 09:00–09:40</li>
+                        <li>2교시 09:50–10:30</li>
+                        <li>3교시 10:40–11:20</li>
+                        <li class="is-lunch">급식 11:20–12:10</li>
+                        <li>4교시 12:10–12:50</li>
+                        <li class="is-p5">5교시 13:00–13:40</li>
+                        <li class="is-muted">6교시 없음</li>
+                    </ul>
+                </div>
+                <div class="grade-card grade-g34">
+                    <h3>3–4학년군</h3>
+                    <ul>
+                        <li>1교시 09:00–09:40</li>
+                        <li>2교시 09:50–10:30</li>
+                        <li>3교시 10:40–11:20</li>
+                        <li>4교시 11:30–12:10</li>
+                        <li class="is-p5">5교시 12:20–13:00</li>
+                        <li class="is-lunch">급식 13:00–13:50</li>
+                        <li>6교시 13:50–14:30 <span class="day-tag">월만</span></li>
+                    </ul>
+                </div>
+                <div class="grade-card grade-g56">
+                    <h3>5–6학년군</h3>
+                    <ul>
+                        <li>1교시 09:00–09:40</li>
+                        <li>2교시 09:50–10:30</li>
+                        <li>3교시 10:40–11:20</li>
+                        <li>4교시 11:30–12:10</li>
+                        <li class="is-lunch">급식 12:10–13:00</li>
+                        <li class="is-p5">5교시 13:00–13:40</li>
+                        <li>6교시 13:50–14:30 <span class="day-tag">월·수·금</span></li>
+                    </ul>
+                </div>
+            </div>
+            <div class="grade-swatches" aria-hidden="true">
+                <span class="swatch swatch-g12">1–2</span>
+                <span class="swatch swatch-g34">3–4</span>
+                <span class="swatch swatch-g56">5–6</span>
+                <span class="swatch swatch-lunch">급식</span>
+                <span class="swatch swatch-p5">5교시</span>
+                <span class="swatch swatch-conflict">시간 충돌</span>
+            </div>
+        </aside>
+
         <!-- 특별실 탭 영역 -->
-        <div class="bg-white rounded-lg shadow-md p-4 mb-4">
+        <div class="panel room-panel mb-4">
             <div class="flex items-center gap-2 flex-wrap">
                 <div id="roomTabs" class="flex gap-2 flex-wrap">
                     <!-- 동적으로 생성 -->
                 </div>
-                <button id="addRoomBtn" class="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600">
+                <button id="addRoomBtn" class="btn-add-room" type="button">
                     + 특별실 추가
                 </button>
             </div>
         </div>
 
-        <!-- 시간표 격자 -->
-        <div class="bg-white rounded-lg shadow-md p-4 overflow-x-auto">
-            <div id="scheduleTitle" class="text-lg font-semibold text-gray-800 mb-3 flex items-start justify-between gap-3">
+        <!-- 주간 시간표 격자 -->
+        <div id="weekView" class="panel schedule-panel overflow-x-auto">
+            <div id="scheduleTitle" class="schedule-title-row">
                 <div id="scheduleTitleText">특별실을 선택하세요</div>
-                <!-- 우측 여백 워터마크(기본 배정 시간 등) -->
-                <div id="scheduleTitleHint" class="text-xs text-gray-500 opacity-50 text-right whitespace-pre-line select-none"></div>
+                <div id="scheduleTitleHint" class="schedule-title-hint"></div>
             </div>
-            <table id="scheduleTable" class="w-full border-collapse">
+            <div id="conflictBanner" class="conflict-banner hidden" role="status"></div>
+            <table id="scheduleTable" class="w-full border-collapse schedule-table">
                 <thead>
                     <tr>
-                        <th class="border p-2 bg-gray-100 w-44">교시/시간</th>
-                        <th id="monday" class="border p-2 bg-gray-100">월</th>
-                        <th id="tuesday" class="border p-2 bg-gray-100">화</th>
-                        <th id="wednesday" class="border p-2 bg-gray-100">수</th>
-                        <th id="thursday" class="border p-2 bg-gray-100">목</th>
-                        <th id="friday" class="border p-2 bg-gray-100">금</th>
+                        <th class="schedule-th period-col">교시/시간</th>
+                        <th id="monday" class="schedule-th">월</th>
+                        <th id="tuesday" class="schedule-th">화</th>
+                        <th id="wednesday" class="schedule-th">수</th>
+                        <th id="thursday" class="schedule-th">목</th>
+                        <th id="friday" class="schedule-th">금</th>
                     </tr>
                 </thead>
                 <tbody id="scheduleBody">
-                    <!-- 동적으로 생성 (1~10교시) -->
+                    <!-- 동적으로 생성 -->
                 </tbody>
             </table>
+        </div>
+
+        <!-- 월간 보기 -->
+        <div id="monthView" class="panel schedule-panel hidden">
+            <div id="monthTitle" class="schedule-title-row">
+                <div id="monthTitleText">월간 예약 현황</div>
+            </div>
+            <div id="monthGrid" class="month-grid" aria-live="polite">
+                <!-- 동적으로 생성 -->
+            </div>
         </div>
     </div>
 
     <!-- 예약 모달 -->
-    <div id="reservationModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
-        <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4">
-            <h2 id="modalTitle" class="text-xl font-bold mb-4">예약하기</h2>
+    <div id="reservationModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 modal-overlay">
+        <div class="modal-card">
+            <h2 id="modalTitle" class="modal-heading">예약하기</h2>
             <form id="reservationForm">
                 <input type="hidden" id="reservationId">
                 <input type="hidden" id="reservationDate">
@@ -98,18 +186,18 @@
                 <input type="hidden" id="reservationRoomId">
 
                 <div class="mb-4">
-                    <label class="block text-sm font-medium mb-1">예약자명</label>
-                    <input type="text" id="reservationName" class="w-full px-3 py-2 border rounded" required>
+                    <label class="field-label" for="reservationName">예약자명</label>
+                    <input type="text" id="reservationName" class="field-input" required>
                 </div>
 
                 <div class="mb-4">
-                    <label class="block text-sm font-medium mb-1">학급</label>
-                    <input type="text" id="reservationClass" class="w-full px-3 py-2 border rounded" placeholder="예: 6-1">
+                    <label class="field-label" for="reservationClass">학급</label>
+                    <input type="text" id="reservationClass" class="field-input" placeholder="예: 6-1">
                 </div>
 
                 <div class="mb-4">
-                    <label class="block text-sm font-medium mb-1">목적</label>
-                    <input type="text" id="reservationPurpose" class="w-full px-3 py-2 border rounded" placeholder="예: 실험 수업">
+                    <label class="field-label" for="reservationPurpose">목적</label>
+                    <input type="text" id="reservationPurpose" class="field-input" placeholder="예: 실험 수업">
                 </div>
 
                 <!-- 연속/반복 예약 설정: 새 예약을 만들 때만 표시(수정 시에는 숨김) -->
@@ -128,14 +216,14 @@
                     </div>
                 </div>
 
-                <div class="flex gap-2 justify-end">
-                    <button type="button" id="deleteReservationBtn" class="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600 hidden">
+                <div class="flex gap-2 justify-end flex-wrap">
+                    <button type="button" id="deleteReservationBtn" class="btn-danger hidden">
                         삭제
                     </button>
-                    <button type="button" id="cancelModalBtn" class="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400">
+                    <button type="button" id="cancelModalBtn" class="btn-ghost">
                         취소
                     </button>
-                    <button type="submit" class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">
+                    <button type="submit" class="btn-primary">
                         저장
                     </button>
                 </div>
@@ -144,19 +232,19 @@
     </div>
 
     <!-- 특별실 추가 모달 -->
-    <div id="addRoomModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
-        <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4">
-            <h2 class="text-xl font-bold mb-4">특별실 추가</h2>
+    <div id="addRoomModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 modal-overlay">
+        <div class="modal-card">
+            <h2 class="modal-heading">특별실 추가</h2>
             <form id="addRoomForm">
                 <div class="mb-4">
-                    <label class="block text-sm font-medium mb-1">특별실 이름</label>
-                    <input type="text" id="roomName" class="w-full px-3 py-2 border rounded" placeholder="예: 과학실" required>
+                    <label class="field-label" for="roomName">특별실 이름</label>
+                    <input type="text" id="roomName" class="field-input" placeholder="예: 과학실" required>
                 </div>
                 <div class="flex gap-2 justify-end">
-                    <button type="button" id="cancelRoomModalBtn" class="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400">
+                    <button type="button" id="cancelRoomModalBtn" class="btn-ghost">
                         취소
                     </button>
-                    <button type="submit" class="px-4 py-2 bg-green-500 text-white rounded hover:bg-green-600">
+                    <button type="submit" class="btn-add-room">
                         추가
                     </button>
                 </div>
@@ -165,24 +253,69 @@
     </div>
 
     <!-- 특별실 수정 모달 -->
-    <div id="editRoomModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
-        <div class="bg-white rounded-lg p-6 w-full max-w-md mx-4">
-            <h2 class="text-xl font-bold mb-4">특별실 이름 수정</h2>
+    <div id="editRoomModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 modal-overlay">
+        <div class="modal-card">
+            <h2 class="modal-heading">특별실 이름 수정</h2>
             <form id="editRoomForm">
                 <input type="hidden" id="editRoomId">
                 <div class="mb-4">
-                    <label class="block text-sm font-medium mb-1">특별실 이름</label>
-                    <input type="text" id="editRoomName" class="w-full px-3 py-2 border rounded" required>
+                    <label class="field-label" for="editRoomName">특별실 이름</label>
+                    <input type="text" id="editRoomName" class="field-input" required>
                 </div>
                 <div class="flex gap-2 justify-end">
-                    <button type="button" id="cancelEditRoomModalBtn" class="px-4 py-2 bg-gray-300 rounded hover:bg-gray-400">
+                    <button type="button" id="cancelEditRoomModalBtn" class="btn-ghost">
                         취소
                     </button>
-                    <button type="submit" class="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600">
+                    <button type="submit" class="btn-primary">
                         수정
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- 기본 배정 일괄입력 모달 -->
+    <div id="bulkHintModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 modal-overlay">
+        <div class="modal-card modal-card-wide">
+            <h2 class="modal-heading">기본 배정 시간 일괄입력</h2>
+            <p class="bulk-intro">선택한 요일·교시에 같은 문구를 한 번에 넣습니다. 적용 전 미리보기로 확인하세요. (기존 예약 데이터는 건드리지 않습니다.)</p>
+
+            <div class="bulk-grid">
+                <div>
+                    <div class="field-label mb-1">대상 요일</div>
+                    <div id="bulkDayChecks" class="bulk-checks">
+                        <label><input type="checkbox" value="0" checked> 월</label>
+                        <label><input type="checkbox" value="1" checked> 화</label>
+                        <label><input type="checkbox" value="2" checked> 수</label>
+                        <label><input type="checkbox" value="3" checked> 목</label>
+                        <label><input type="checkbox" value="4" checked> 금</label>
+                    </div>
+                </div>
+                <div>
+                    <div class="field-label mb-1">대상 교시</div>
+                    <div id="bulkSlotChecks" class="bulk-checks bulk-slots">
+                        <!-- 동적으로 생성 -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="field-label" for="bulkHintText">표시할 문구</label>
+                <textarea id="bulkHintText" class="field-input bulk-textarea" rows="3" placeholder="예) 6-1 과학 / 비우면 선택 셀의 기본 배정 삭제"></textarea>
+            </div>
+
+            <div class="bulk-preview-wrap">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                    <strong>미리보기</strong>
+                    <button type="button" id="bulkPreviewBtn" class="btn-ghost btn-sm">미리보기 새로고침</button>
+                </div>
+                <div id="bulkPreview" class="bulk-preview">요일·교시를 선택하면 적용될 칸이 여기에 표시됩니다.</div>
+            </div>
+
+            <div class="flex gap-2 justify-end flex-wrap mt-4">
+                <button type="button" id="cancelBulkHintBtn" class="btn-ghost">취소</button>
+                <button type="button" id="applyBulkHintBtn" class="btn-primary">적용</button>
+            </div>
         </div>
     </div>
 
@@ -204,10 +337,9 @@
         window.APP_LOCK_SERVER_URL = true;
     </script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="js/utils.js?v=20261029-1"></script>
-    <script src="js/storage.js?v=20261029-1"></script>
-    <script src="js/supabaseSync.js?v=20261029-1"></script>
-    <script src="js/app.js?v=20261029-1"></script>
+    <script src="js/utils.js?v=20261205-1"></script>
+    <script src="js/storage.js?v=20261205-1"></script>
+    <script src="js/supabaseSync.js?v=20261205-1"></script>
+    <script src="js/app.js?v=20261205-1"></script>
 </body>
 </html>
-
