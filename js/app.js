@@ -6,6 +6,7 @@
 const AppState = {
     currentRoomId: null,
     currentWeek: new Date(), // 현재 선택된 주의 기준 날짜
+    viewMode: 'week', // 'week' | 'month'
     reservations: [],
     rooms: [],
     draggedRoom: null, // 드래그 중인 특별실
@@ -22,29 +23,32 @@ const COMMON_PASSWORD_HINT = '학교 전화번호 뒷 4자리';
  * - id: 저장/매칭에 쓰이는 period 키(숫자 교시 또는 확장 슬롯 문자열)
  * - label: 화면에 표시할 라벨
  * - time: 화면에 표시할 시간 문자열
+ * - gradeGroup: 학년군 시각 구분용 CSS 키 (g12 / g34 / g56 / 혼합)
+ * - kind: lunch | period5 | (일반)
+ * - startMin/endMin: 같은 날 시간 겹침(충돌) 검출용(분 단위, 자정 기준)
  *
  * NOTE:
  * - 기존 데이터(1~10교시)는 id가 "1"~"10"인 슬롯으로 그대로 호환됩니다.
- * - 4/5교시는 학교급 시간대가 달라서 2블록으로 분리합니다.
- * - 점심은 3블록으로 분리합니다.
+ * - 4/5교시·급식은 학년군(1–2 / 3–4 / 5–6) 시간대가 달라 분리합니다.
+ * - period 키(LUNCH_E 등)는 기존 예약과 호환을 위해 변경하지 않습니다.
  */
 const SCHEDULE_SLOTS = [
-    { id: '1', label: '1교시', time: '09:00~09:40' },
-    { id: '2', label: '2교시', time: '09:50~10:30' },
-    { id: '3', label: '3교시', time: '10:40~11:20' },
-    // 시간 순서대로 정렬(중/고 점심이 3교시 바로 아래에 오면 헷갈린다는 피드백 반영)
-    { id: 'LUNCH_E', label: '점심(저)', time: '11:20~12:10' },
-    { id: '4MH', label: '4교시(중·고)', time: '11:30~12:10' },
-    { id: '4E', label: '4교시(저)', time: '12:10~12:50' },
-    { id: 'LUNCH_H', label: '점심(고)', time: '12:10~13:00' },
-    { id: '5M', label: '5교시(중)', time: '12:20~13:00' },
-    { id: '5EH', label: '5교시(저·고)', time: '13:00~13:40' },
-    { id: 'LUNCH_M', label: '점심(중)', time: '13:00~13:50' },
-    { id: '6', label: '6교시', time: '13:50~14:30' },
-    { id: '7', label: '7교시', time: '' },
-    { id: '8', label: '8교시', time: '' },
-    { id: '9', label: '9교시', time: '' },
-    { id: '10', label: '10교시', time: '' },
+    { id: '1', label: '1교시', time: '09:00~09:40', gradeGroup: 'all', startMin: 9 * 60, endMin: 9 * 60 + 40 },
+    { id: '2', label: '2교시', time: '09:50~10:30', gradeGroup: 'all', startMin: 9 * 60 + 50, endMin: 10 * 60 + 30 },
+    { id: '3', label: '3교시', time: '10:40~11:20', gradeGroup: 'all', startMin: 10 * 60 + 40, endMin: 11 * 60 + 20 },
+    // 시간 순서: 1–2 급식 → 3–6 4교시 → …
+    { id: 'LUNCH_E', label: '급식(1–2)', time: '11:20~12:10', gradeGroup: 'g12', kind: 'lunch', startMin: 11 * 60 + 20, endMin: 12 * 60 + 10 },
+    { id: '4MH', label: '4교시(3–6)', time: '11:30~12:10', gradeGroup: 'g34-56', startMin: 11 * 60 + 30, endMin: 12 * 60 + 10 },
+    { id: '4E', label: '4교시(1–2)', time: '12:10~12:50', gradeGroup: 'g12', startMin: 12 * 60 + 10, endMin: 12 * 60 + 50 },
+    { id: 'LUNCH_H', label: '급식(5–6)', time: '12:10~13:00', gradeGroup: 'g56', kind: 'lunch', startMin: 12 * 60 + 10, endMin: 13 * 60 },
+    { id: '5M', label: '5교시(3–4)', time: '12:20~13:00', gradeGroup: 'g34', kind: 'period5', startMin: 12 * 60 + 20, endMin: 13 * 60 },
+    { id: '5EH', label: '5교시(1–2·5–6)', time: '13:00~13:40', gradeGroup: 'g12-56', kind: 'period5', startMin: 13 * 60, endMin: 13 * 60 + 40 },
+    { id: 'LUNCH_M', label: '급식(3–4)', time: '13:00~13:50', gradeGroup: 'g34', kind: 'lunch', startMin: 13 * 60, endMin: 13 * 60 + 50 },
+    { id: '6', label: '6교시', time: '13:50~14:30', gradeGroup: 'all', note: '3–4: 월 / 5–6: 월·수·금', startMin: 13 * 60 + 50, endMin: 14 * 60 + 30 },
+    { id: '7', label: '7교시', time: '', gradeGroup: 'all' },
+    { id: '8', label: '8교시', time: '', gradeGroup: 'all' },
+    { id: '9', label: '9교시', time: '', gradeGroup: 'all' },
+    { id: '10', label: '10교시', time: '', gradeGroup: 'all' },
 ];
 
 /**
@@ -321,7 +325,10 @@ const elements = {
     nextWeekBtn: document.getElementById('nextWeek'),
     weekSelector: document.getElementById('weekSelector'),
     goTodayBtn: document.getElementById('goToday'),
+    viewWeekBtn: document.getElementById('viewWeekBtn'),
+    viewMonthBtn: document.getElementById('viewMonthBtn'),
     viewMyReservationsBtn: document.getElementById('viewMyReservations'),
+    bulkBaseHintBtn: document.getElementById('bulkBaseHintBtn'),
     serverConfigBtn: document.getElementById('serverConfigBtn'),
     syncToSheetsBtn: document.getElementById('syncToSheetsBtn'),
     syncFromSheetsBtn: document.getElementById('syncFromSheetsBtn'),
@@ -330,22 +337,30 @@ const elements = {
     roomTabs: document.getElementById('roomTabs'),
     addRoomBtn: document.getElementById('addRoomBtn'),
     
-    // 시간표
+    // 시간표(주)
+    weekView: document.getElementById('weekView'),
     scheduleTable: document.getElementById('scheduleTable'),
     scheduleTitle: document.getElementById('scheduleTitle'),
     scheduleTitleText: document.getElementById('scheduleTitleText'),
     scheduleTitleHint: document.getElementById('scheduleTitleHint'),
+    conflictBanner: document.getElementById('conflictBanner'),
     scheduleBody: document.getElementById('scheduleBody'),
     monday: document.getElementById('monday'),
     tuesday: document.getElementById('tuesday'),
     wednesday: document.getElementById('wednesday'),
     thursday: document.getElementById('thursday'),
     friday: document.getElementById('friday'),
+
+    // 월간
+    monthView: document.getElementById('monthView'),
+    monthTitleText: document.getElementById('monthTitleText'),
+    monthGrid: document.getElementById('monthGrid'),
     
     // 모달
     reservationModal: document.getElementById('reservationModal'),
     addRoomModal: document.getElementById('addRoomModal'),
     editRoomModal: document.getElementById('editRoomModal'),
+    bulkHintModal: document.getElementById('bulkHintModal'),
     reservationForm: document.getElementById('reservationForm'),
     addRoomForm: document.getElementById('addRoomForm'),
     editRoomForm: document.getElementById('editRoomForm'),
@@ -366,7 +381,14 @@ const elements = {
     cancelEditRoomModalBtn: document.getElementById('cancelEditRoomModalBtn'),
     roomName: document.getElementById('roomName'),
     editRoomId: document.getElementById('editRoomId'),
-    editRoomName: document.getElementById('editRoomName')
+    editRoomName: document.getElementById('editRoomName'),
+    bulkDayChecks: document.getElementById('bulkDayChecks'),
+    bulkSlotChecks: document.getElementById('bulkSlotChecks'),
+    bulkHintText: document.getElementById('bulkHintText'),
+    bulkPreview: document.getElementById('bulkPreview'),
+    bulkPreviewBtn: document.getElementById('bulkPreviewBtn'),
+    cancelBulkHintBtn: document.getElementById('cancelBulkHintBtn'),
+    applyBulkHintBtn: document.getElementById('applyBulkHintBtn')
 };
 
 // 예약 수정/삭제 권한(비번 확인 완료된 예약 ID)
@@ -396,13 +418,14 @@ function applyRoomTheme(roomId) {
     if (!elements.scheduleTable) return;
 
     const idx = Math.max(0, AppState.rooms.findIndex(r => r.id === roomId));
+    // 교표 팔레트(navy/green/pink) 계열 — 보라·크림 톤 회피
     const palette = [
         // [bg, fg, subFg]
-        ['rgba(59, 130, 246, 0.22)', '#0f172a', 'rgba(15, 23, 42, 0.75)'],   // blue
-        ['rgba(34, 197, 94, 0.20)', '#052e16', 'rgba(5, 46, 22, 0.75)'],     // green
-        ['rgba(168, 85, 247, 0.18)', '#2e1065', 'rgba(46, 16, 101, 0.75)'],  // purple
-        ['rgba(249, 115, 22, 0.18)', '#431407', 'rgba(67, 20, 7, 0.75)'],    // orange
-        ['rgba(20, 184, 166, 0.18)', '#042f2e', 'rgba(4, 47, 46, 0.75)'],    // teal
+        ['rgba(42, 45, 110, 0.18)', '#1e2154', 'rgba(30, 33, 84, 0.75)'],   // navy
+        ['rgba(58, 155, 74, 0.20)', '#145224', 'rgba(20, 82, 36, 0.75)'],   // green
+        ['rgba(232, 145, 163, 0.28)', '#6b2d3c', 'rgba(107, 45, 60, 0.75)'], // soft pink
+        ['rgba(45, 122, 57, 0.16)', '#0f3d1a', 'rgba(15, 61, 26, 0.75)'],   // deep green
+        ['rgba(91, 99, 168, 0.18)', '#1e2154', 'rgba(30, 33, 84, 0.75)'],   // soft navy
     ];
 
     const [bg, fg, subFg] = palette[idx % palette.length];
@@ -663,23 +686,43 @@ function loadReservations() {
  * 이벤트 리스너 설정
  */
 function setupEventListeners() {
-    // 날짜 네비게이션
-    elements.prevWeekBtn.addEventListener('click', () => navigateWeek(-1));
-    elements.nextWeekBtn.addEventListener('click', () => navigateWeek(1));
+    // 날짜 네비게이션 (주/월 모드에 따라 단위가 달라짐)
+    elements.prevWeekBtn.addEventListener('click', () => navigateCalendar(-1));
+    elements.nextWeekBtn.addEventListener('click', () => navigateCalendar(1));
     elements.weekSelector.addEventListener('change', (e) => {
         const selectedDate = new Date(e.target.value);
         if (!isNaN(selectedDate.getTime())) {
             AppState.currentWeek = selectedDate;
-            renderSchedule();
+            refreshCalendarView();
         }
     });
 
-    // 오늘이 포함된 주로 이동
+    // 오늘이 포함된 주/월로 이동
     if (elements.goTodayBtn) {
         elements.goTodayBtn.addEventListener('click', () => {
             AppState.currentWeek = new Date();
             updateWeekSelector();
-            renderSchedule();
+            refreshCalendarView();
+        });
+    }
+
+    // 주/월 토글
+    if (elements.viewWeekBtn) {
+        elements.viewWeekBtn.addEventListener('click', () => setViewMode('week'));
+    }
+    if (elements.viewMonthBtn) {
+        elements.viewMonthBtn.addEventListener('click', () => setViewMode('month'));
+    }
+
+    // 기본 배정 일괄입력
+    if (elements.bulkBaseHintBtn) {
+        elements.bulkBaseHintBtn.addEventListener('click', () => {
+            if (!AppState.currentRoomId) {
+                alert('먼저 특별실을 선택하세요.');
+                return;
+            }
+            if (!requireCommonPassword('기본 배정 시간을 일괄 설정')) return;
+            showBulkHintModal();
         });
     }
     
@@ -720,6 +763,25 @@ function setupEventListeners() {
     elements.addRoomForm.addEventListener('submit', handleAddRoomSubmit);
     elements.editRoomForm.addEventListener('submit', handleEditRoomSubmit);
     elements.deleteReservationBtn.addEventListener('click', handleDeleteReservation);
+
+    if (elements.cancelBulkHintBtn) {
+        elements.cancelBulkHintBtn.addEventListener('click', hideBulkHintModal);
+    }
+    if (elements.bulkPreviewBtn) {
+        elements.bulkPreviewBtn.addEventListener('click', updateBulkPreview);
+    }
+    if (elements.applyBulkHintBtn) {
+        elements.applyBulkHintBtn.addEventListener('click', applyBulkHints);
+    }
+    if (elements.bulkDayChecks) {
+        elements.bulkDayChecks.addEventListener('change', updateBulkPreview);
+    }
+    if (elements.bulkSlotChecks) {
+        elements.bulkSlotChecks.addEventListener('change', updateBulkPreview);
+    }
+    if (elements.bulkHintText) {
+        elements.bulkHintText.addEventListener('input', updateBulkPreview);
+    }
     
     // 모달 외부 클릭 시 닫기
     elements.reservationModal.addEventListener('click', (e) => {
@@ -738,6 +800,62 @@ function setupEventListeners() {
         if (e.target === elements.editRoomModal) {
             hideEditRoomModal();
         }
+    });
+
+    if (elements.bulkHintModal) {
+        elements.bulkHintModal.addEventListener('click', (e) => {
+            if (e.target === elements.bulkHintModal) {
+                hideBulkHintModal();
+            }
+        });
+    }
+
+    // 학년군 시정표 접기/펼치기 (기본 접힘, 선택은 localStorage에 기억)
+    setupGradeLegendToggle_();
+}
+
+const GRADE_LEGEND_COLLAPSED_KEY = 'gradeLegendCollapsed';
+
+/**
+ * 시정표 범례 접힘 상태를 버튼·ARIA·저장소에 맞춥니다.
+ * @param {HTMLElement} legend
+ * @param {HTMLButtonElement} toggleBtn
+ * @param {boolean} collapsed
+ */
+function applyGradeLegendCollapsed_(legend, toggleBtn, collapsed) {
+    legend.classList.toggle('is-collapsed', collapsed);
+    toggleBtn.textContent = collapsed ? '펼치기' : '접기';
+    toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    try {
+        localStorage.setItem(GRADE_LEGEND_COLLAPSED_KEY, collapsed ? '1' : '0');
+    } catch (_) {
+        // ignore
+    }
+}
+
+/**
+ * 시정표 범례 토글 초기화.
+ * - 저장된 값이 없으면 기본 접힘(익숙한 사용자 화면 정리)
+ * - 예약/배정 데이터와 무관
+ */
+function setupGradeLegendToggle_() {
+    const legend = document.getElementById('gradeLegend');
+    const legendToggle = document.getElementById('toggleGradeLegendBtn');
+    if (!legend || !legendToggle) return;
+
+    let collapsed = true;
+    try {
+        const saved = localStorage.getItem(GRADE_LEGEND_COLLAPSED_KEY);
+        if (saved === '0') collapsed = false;
+        else if (saved === '1') collapsed = true;
+        // saved 없음 → 기본 접힘
+    } catch (_) {
+        collapsed = true;
+    }
+    applyGradeLegendCollapsed_(legend, legendToggle, collapsed);
+
+    legendToggle.addEventListener('click', () => {
+        applyGradeLegendCollapsed_(legend, legendToggle, !legend.classList.contains('is-collapsed'));
     });
 }
 
@@ -907,7 +1025,7 @@ function selectRoom(roomId) {
     }
     applyRoomTheme(roomId);
     renderRoomTabs();
-    renderSchedule();
+    refreshCalendarView();
 }
 
 /**
@@ -940,34 +1058,144 @@ function deleteRoom(roomId) {
 }
 
 /**
- * 주 단위 네비게이션
+ * 주/월 보기 전환
+ * @param {'week'|'month'} mode
  */
-function navigateWeek(direction) {
-    AppState.currentWeek = addWeeks(AppState.currentWeek, direction);
+function setViewMode(mode) {
+    AppState.viewMode = mode === 'month' ? 'month' : 'week';
+    if (elements.viewWeekBtn) {
+        elements.viewWeekBtn.classList.toggle('active', AppState.viewMode === 'week');
+    }
+    if (elements.viewMonthBtn) {
+        elements.viewMonthBtn.classList.toggle('active', AppState.viewMode === 'month');
+    }
+    if (elements.weekView) {
+        elements.weekView.classList.toggle('hidden', AppState.viewMode !== 'week');
+    }
+    if (elements.monthView) {
+        elements.monthView.classList.toggle('hidden', AppState.viewMode !== 'month');
+    }
     updateWeekSelector();
-    renderSchedule();
+    refreshCalendarView();
 }
 
 /**
- * 주 선택 드롭다운 업데이트
+ * 현재 보기 모드에 맞춰 화면을 다시 그립니다.
+ */
+function refreshCalendarView() {
+    if (AppState.viewMode === 'month') {
+        renderMonthView();
+    } else {
+        renderSchedule();
+    }
+}
+
+/**
+ * 주/월 단위 네비게이션
+ */
+function navigateCalendar(direction) {
+    if (AppState.viewMode === 'month') {
+        AppState.currentWeek = addMonths(AppState.currentWeek, direction);
+    } else {
+        AppState.currentWeek = addWeeks(AppState.currentWeek, direction);
+    }
+    updateWeekSelector();
+    refreshCalendarView();
+}
+
+/** @deprecated 호환용 별칭 */
+function navigateWeek(direction) {
+    navigateCalendar(direction);
+}
+
+/**
+ * 주/월 선택 드롭다운 업데이트
  */
 function updateWeekSelector() {
+    if (!elements.weekSelector) return;
     elements.weekSelector.innerHTML = '';
-    
+
+    if (AppState.viewMode === 'month') {
+        for (let i = -3; i <= 3; i++) {
+            const monthDate = addMonths(AppState.currentWeek, i);
+            const option = document.createElement('option');
+            // 해당 월 1일을 값으로 사용
+            option.value = formatDateISO(new Date(monthDate.getFullYear(), monthDate.getMonth(), 1));
+            option.textContent = formatMonthTitle(monthDate);
+            if (i === 0) option.selected = true;
+            elements.weekSelector.appendChild(option);
+        }
+        return;
+    }
+
     // 현재 주 기준으로 앞뒤 4주씩 생성
     for (let i = -4; i <= 4; i++) {
         const weekDate = addWeeks(AppState.currentWeek, i);
         const option = document.createElement('option');
         option.value = weekDate.toISOString().split('T')[0];
         option.textContent = formatWeekRange(weekDate);
-        
-        // 현재 주 선택
-        if (i === 0) {
-            option.selected = true;
-        }
-        
+        if (i === 0) option.selected = true;
         elements.weekSelector.appendChild(option);
     }
+}
+
+/**
+ * 같은 날·같은 방에서 시간이 겹치는 예약 슬롯을 찾습니다.
+ * (서로 다른 period 키라도 start/end가 겹치면 충돌)
+ * @returns {Map<string, Set<string>>} dateStr -> Set<slotId>
+ */
+function findTimeConflicts_(roomId, weekDays) {
+    const conflictByDate = new Map();
+    if (!roomId) return conflictByDate;
+
+    for (const day of weekDays) {
+        const dateStr = formatDateISO(day);
+        const occupied = [];
+        for (const slot of SCHEDULE_SLOTS) {
+            if (slot.startMin == null || slot.endMin == null) continue;
+            const res = getReservationForSlot_(roomId, dateStr, slot.id);
+            if (!res) continue;
+            occupied.push({
+                slotId: slot.id,
+                startMin: slot.startMin,
+                endMin: slot.endMin,
+                name: String(res.name || '').trim().toLowerCase(),
+                id: res.id,
+            });
+        }
+
+        const conflictIds = new Set();
+        for (let i = 0; i < occupied.length; i++) {
+            for (let j = i + 1; j < occupied.length; j++) {
+                const a = occupied[i];
+                const b = occupied[j];
+                const overlaps = a.startMin < b.endMin && b.startMin < a.endMin;
+                if (!overlaps) continue;
+                // 동일 예약이 legacy fallback으로 두 슬롯에 보이는 경우는 제외
+                if (a.id && b.id && a.id === b.id) continue;
+                conflictIds.add(a.slotId);
+                conflictIds.add(b.slotId);
+            }
+        }
+
+        // 같은 슬롯에 로컬상 중복 건이 있으면(이론상 UNIQUE지만 로컬 꼬임 대비) 표시
+        const byPeriod = new Map();
+        for (const r of AppState.reservations) {
+            if (!r || String(r.roomId) !== String(roomId)) continue;
+            if (String(r.date) !== dateStr) continue;
+            const p = normalizePeriodKey_(r.period);
+            if (!byPeriod.has(p)) byPeriod.set(p, []);
+            byPeriod.get(p).push(r);
+        }
+        for (const [p, list] of byPeriod) {
+            if (list.length > 1) conflictIds.add(p);
+        }
+
+        if (conflictIds.size > 0) {
+            conflictByDate.set(dateStr, conflictIds);
+        }
+    }
+    return conflictByDate;
 }
 
 /**
@@ -1005,14 +1233,38 @@ function countExtraPeriodReservations_(roomId, weekDays) {
 }
 
 function renderSchedule() {
+    if (AppState.viewMode === 'month') {
+        renderMonthView();
+        return;
+    }
+
     if (!AppState.currentRoomId) {
         if (elements.scheduleTitleText) elements.scheduleTitleText.textContent = '특별실을 선택하세요';
         if (elements.scheduleTitleHint) elements.scheduleTitleHint.textContent = '';
+        if (elements.conflictBanner) {
+            elements.conflictBanner.classList.add('hidden');
+            elements.conflictBanner.textContent = '';
+        }
         elements.scheduleBody.innerHTML = '<tr><td colspan="6" class="text-center p-8 text-gray-500">특별실을 선택해주세요</td></tr>';
         return;
     }
 
     const weekDays = getWeekDays(AppState.currentWeek);
+    const conflicts = findTimeConflicts_(AppState.currentRoomId, weekDays);
+
+    // 충돌 배너
+    if (elements.conflictBanner) {
+        let conflictCount = 0;
+        for (const set of conflicts.values()) conflictCount += set.size;
+        if (conflictCount > 0) {
+            elements.conflictBanner.classList.remove('hidden');
+            elements.conflictBanner.textContent =
+                `이 주에 시간이 겹치거나 중복된 예약 칸이 ${conflictCount}개 있습니다. 주황색으로 표시된 칸을 확인해 주세요.`;
+        } else {
+            elements.conflictBanner.classList.add('hidden');
+            elements.conflictBanner.textContent = '';
+        }
+    }
 
     // 요일 헤더 업데이트
     const dayNames = ['월', '화', '수', '목', '금'];
@@ -1034,25 +1286,31 @@ function renderSchedule() {
             continue; // 접힌 상태: 개별 행 대신 아래 토글 행 하나로 대체
         }
         const row = document.createElement('tr');
+        const gradeClass = slot.gradeGroup && slot.gradeGroup !== 'all' ? `grade-${slot.gradeGroup}` : '';
+        const kindClass = slot.kind === 'lunch' ? 'kind-lunch' : (slot.kind === 'period5' ? 'kind-period5' : '');
+        row.className = `slot-row ${gradeClass} ${kindClass}`.trim();
         
         // 교시 번호 셀
         const periodCell = document.createElement('td');
-        periodCell.className = 'border p-2 text-center bg-gray-50 period-number';
+        periodCell.className = 'period-label-cell period-number';
         periodCell.innerHTML = `
             <div>${escapeHtml(slot.label)}</div>
             ${slot.time ? `<div class="period-time">${escapeHtml(slot.time)}</div>` : ''}
+            ${slot.note ? `<div class="period-note">${escapeHtml(slot.note)}</div>` : ''}
         `;
         row.appendChild(periodCell);
         
         // 각 요일별 셀 생성
         weekDays.forEach((day, dayIndex) => {
             const cell = document.createElement('td');
-            cell.className = 'border p-2 schedule-cell';
+            cell.className = 'schedule-cell';
             
             const dateStr = formatDateISO(day);
             const reservation = getReservationForSlot_(AppState.currentRoomId, dateStr, slotId);
             const baseHintText = getBaseCellHint_(AppState.currentRoomId, dayIndex, slotId);
             const baseHintHtml = baseHintText ? `<div class="cell-base-hint">${escapeHtml(baseHintText)}</div>` : '';
+            const isConflict = conflicts.get(dateStr)?.has(slotId);
+            if (isConflict) cell.classList.add('conflict');
 
             // 셀 우클릭: 기본 배정 시간(=기본 타임테이블) 설정
             cell.addEventListener('contextmenu', (e) => {
@@ -1199,6 +1457,168 @@ function renderSchedule() {
     });
     toggleRow.appendChild(toggleCell);
     elements.scheduleBody.appendChild(toggleRow);
+}
+
+/**
+ * 월간 예약 현황 렌더링 (선택 특별실 기준, 예약 건수만 표시)
+ * - 예약/배정 데이터는 읽기만 하고 수정하지 않습니다.
+ */
+function renderMonthView() {
+    if (!elements.monthGrid) return;
+
+    const room = AppState.rooms.find(r => r.id === AppState.currentRoomId);
+    if (elements.monthTitleText) {
+        elements.monthTitleText.textContent = room
+            ? `${room.name} · ${formatMonthTitle(AppState.currentWeek)}`
+            : formatMonthTitle(AppState.currentWeek);
+    }
+
+    const cells = getMonthCalendarCells(AppState.currentWeek);
+    const todayISO = formatDateISO(new Date());
+    const dow = ['월', '화', '수', '목', '금', '토', '일'];
+
+    elements.monthGrid.innerHTML = '';
+    for (const label of dow) {
+        const el = document.createElement('div');
+        el.className = 'month-dow';
+        el.textContent = label;
+        elements.monthGrid.appendChild(el);
+    }
+
+    for (const cell of cells) {
+        const div = document.createElement('div');
+        if (!cell.date) {
+            div.className = 'month-cell is-empty';
+            elements.monthGrid.appendChild(div);
+            continue;
+        }
+
+        const dateStr = formatDateISO(cell.date);
+        const dowIdx = cell.date.getDay(); // 0=일
+        const isWeekend = dowIdx === 0 || dowIdx === 6;
+        let count = 0;
+        if (AppState.currentRoomId) {
+            count = AppState.reservations.filter(r =>
+                r && String(r.roomId) === String(AppState.currentRoomId) && String(r.date) === dateStr
+            ).length;
+        }
+
+        div.className = 'month-cell';
+        if (dateStr === todayISO) div.classList.add('is-today');
+        if (isWeekend) div.classList.add('is-weekend');
+        div.innerHTML = `
+            <div class="month-day-num">${cell.date.getDate()}</div>
+            <div class="month-count ${count === 0 ? 'is-zero' : ''}">${count > 0 ? `예약 ${count}건` : '—'}</div>
+        `;
+
+        if (!isWeekend) {
+            div.addEventListener('click', () => {
+                AppState.currentWeek = cell.date;
+                setViewMode('week');
+            });
+        }
+
+        elements.monthGrid.appendChild(div);
+    }
+}
+
+/**
+ * 일괄입력 모달: 슬롯 체크박스 채우기
+ */
+function populateBulkSlotChecks_() {
+    if (!elements.bulkSlotChecks) return;
+    elements.bulkSlotChecks.innerHTML = '';
+    for (const slot of SCHEDULE_SLOTS) {
+        if (EXTRA_PERIOD_IDS.includes(slot.id)) continue; // 일괄입력은 주요 시정표만
+        const label = document.createElement('label');
+        label.innerHTML = `
+            <input type="checkbox" value="${escapeHtml(slot.id)}">
+            <span>${escapeHtml(slot.label)}${slot.time ? ` (${escapeHtml(slot.time)})` : ''}</span>
+        `;
+        elements.bulkSlotChecks.appendChild(label);
+    }
+}
+
+function getBulkSelection_() {
+    const days = elements.bulkDayChecks
+        ? Array.from(elements.bulkDayChecks.querySelectorAll('input:checked')).map(el => Number(el.value))
+        : [];
+    const slots = elements.bulkSlotChecks
+        ? Array.from(elements.bulkSlotChecks.querySelectorAll('input:checked')).map(el => el.value)
+        : [];
+    const text = elements.bulkHintText ? String(elements.bulkHintText.value || '') : '';
+    return { days, slots, text };
+}
+
+function showBulkHintModal() {
+    if (!elements.bulkHintModal) return;
+    populateBulkSlotChecks_();
+    if (elements.bulkHintText) elements.bulkHintText.value = '';
+    // 요일은 기본 전체 선택 유지
+    updateBulkPreview();
+    elements.bulkHintModal.classList.add('show');
+}
+
+function hideBulkHintModal() {
+    if (!elements.bulkHintModal) return;
+    elements.bulkHintModal.classList.remove('show');
+}
+
+/**
+ * 적용 전 미리보기 — 어떤 칸이 바뀌는지 나열
+ */
+function updateBulkPreview() {
+    if (!elements.bulkPreview) return;
+    const { days, slots, text } = getBulkSelection_();
+    const dayNames = ['월', '화', '수', '목', '금'];
+    if (!days.length || !slots.length) {
+        elements.bulkPreview.textContent = '요일과 교시를 하나 이상 선택하세요.';
+        return;
+    }
+    const action = text.trim() ? `문구 「${text.trim()}」로 설정` : '기본 배정 삭제(비움)';
+    const lines = [];
+    lines.push(`특별실: ${(AppState.rooms.find(r => r.id === AppState.currentRoomId)?.name) || '-'}`);
+    lines.push(`동작: ${action}`);
+    lines.push(`대상 ${days.length * slots.length}칸:`);
+    for (const d of days) {
+        for (const s of slots) {
+            const meta = getSlotMeta_(s);
+            const cur = getBaseCellHint_(AppState.currentRoomId, d, s) || '(없음)';
+            lines.push(`· ${dayNames[d]} ${meta.label}  ← 현재: ${cur}`);
+        }
+    }
+    elements.bulkPreview.innerHTML = lines.map((line, i) => {
+        if (i < 3) return `<div class="bulk-preview-item"><strong>${escapeHtml(line)}</strong></div>`;
+        return `<div class="bulk-preview-item">${escapeHtml(line)}</div>`;
+    }).join('');
+}
+
+/**
+ * 미리보기 확인 후 기본 배정 힌트만 일괄 적용 (예약 데이터는 변경하지 않음)
+ */
+function applyBulkHints() {
+    const { days, slots, text } = getBulkSelection_();
+    if (!AppState.currentRoomId) {
+        alert('특별실을 선택하세요.');
+        return;
+    }
+    if (!days.length || !slots.length) {
+        alert('요일과 교시를 선택하세요.');
+        return;
+    }
+    const count = days.length * slots.length;
+    const action = text.trim() ? '설정' : '삭제';
+    if (!confirm(`미리보기의 ${count}칸에 기본 배정을 ${action}할까요?\n(예약 데이터는 변경되지 않습니다.)`)) {
+        return;
+    }
+    for (const d of days) {
+        for (const s of slots) {
+            setBaseCellHint_(AppState.currentRoomId, d, s, text);
+        }
+    }
+    hideBulkHintModal();
+    renderSchedule();
+    alert(`${count}칸의 기본 배정 표시를 반영했습니다.`);
 }
 
 /**
